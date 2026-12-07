@@ -1,6 +1,6 @@
-# Vue 3 Hello World on GitHub Pages
+# 慢慢写 · Vue 博客
 
-一个最小的 Vue 3 + Vite demo，通过 GitHub Actions 自动部署到 GitHub Pages。
+基于 Vue 3 + Vite 的 Markdown 博客，通过 GitHub Actions 部署到 GitHub Pages。
 
 ## 本地运行
 
@@ -9,14 +9,32 @@ npm install
 npm run dev
 ```
 
-打开终端里显示的地址（默认 http://localhost:5173）。
-
-构建与预览生产版本：
+构建与预览：
 
 ```bash
 npm run build
 npm run preview
 ```
+
+## 写文章
+
+在 `doc/` 目录下新建 Markdown 文件。可用 YAML frontmatter 设置标题、日期、分类、简介、标签和封面：
+
+```md
+---
+title: 一篇新文章
+date: 2026-12-03
+category: 随笔
+description: 文章列表中显示的简短介绍。
+tags:
+  - 生活
+cover: ./images/cover.jpg
+---
+
+正文支持标准 Markdown。
+```
+
+图片可放在文章旁的 `images/` 目录，再用相对路径引用：`![图片说明](./images/cover.jpg)`。封面和正文图片均支持相对路径；也可以直接使用图片 URL。
 
 ## 部署到 GitHub Pages
 
@@ -68,8 +86,9 @@ git push -u origin master
 ├── package.json
 ├── package-lock.json          # CI 使用 npm ci，必须提交
 ├── vite.config.js
+├── doc/                       # Markdown 文章和文章图片
 └── src/
     ├── main.js
-    ├── App.vue               # Hello World + 点击计数器
+    ├── App.vue               # 博客列表与文章阅读页
     └── style.css
 ```
