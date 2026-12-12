@@ -69,13 +69,16 @@ const posts = Object.entries(markdownFiles)
       ?.replace(/[`*_>#\[\]]/gu, '')
       .trim()
 
+    // category 由所在文件夹推导：doc/<分类目录…>/<文件>.md，多级用 / 连接，无文件夹记作"无分类"
+    const dirs = path.split('/').slice(2, -1)
+
     return {
       slug,
       path,
       title: data.title || slug.replace(/[-_]/gu, ' '),
       description: data.description || data.excerpt || firstParagraph || '',
       date: data.date || '',
-      category: data.category || '随笔',
+      category: dirs.length ? dirs.join('/') : '无分类',
       tags: Array.isArray(data.tags) ? data.tags : [],
       content,
       readMinutes: Math.max(1, Math.round(content.replace(/\s/gu, '').length / 400)),
