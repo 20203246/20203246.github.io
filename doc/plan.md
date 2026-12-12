@@ -5,7 +5,6 @@ category: Plan
 description: 规划
 tags:
   - 随笔
-cover: ./images/gentle-notes.svg
 ---
 
 # 算子

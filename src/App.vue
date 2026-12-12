@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
 import { parse as parseYaml } from 'yaml'
+import MouseTrailBackground from './MouseTrailBackground.vue'
 
 const markdownFiles = import.meta.glob('/doc/**/*.md', {
   eager: true,
@@ -33,7 +34,15 @@ function parseDocument(rawContent) {
 function resolveImagePath(source, documentPath) {
   if (/^(?:[a-z][a-z\d+.-]*:|\/\/|\/)/i.test(source)) return source
 
-  const [relativePath, suffix = ''] = source.split(/(?=[?#])/u, 2)
+  // 解码 URL 编码（markdown-it 会把中文路径编码）
+  let decodedSource = source
+  try {
+    decodedSource = decodeURIComponent(source)
+  } catch {
+    // 如果解码失败，使用原始路径
+  }
+
+  const [relativePath, suffix = ''] = decodedSource.split(/(?=[?#])/u, 2)
   const segments = documentPath.split('/').slice(1, -1)
 
   for (const segment of relativePath.split('/')) {
@@ -68,25 +77,28 @@ const posts = Object.entries(markdownFiles)
       date: data.date || '',
       category: data.category || '随笔',
       tags: Array.isArray(data.tags) ? data.tags : [],
-      cover: data.cover ? resolveImagePath(data.cover, path) : '',
       content,
+      readMinutes: Math.max(1, Math.round(content.replace(/\s/gu, '').length / 400)),
     }
   })
   .sort((first, second) => String(second.date).localeCompare(String(first.date)))
 
-const categories = ['全部文章', ...new Set(posts.map((post) => post.category))]
-const selectedCategory = ref('全部文章')
+const categories = ['全部', ...new Set(posts.map((post) => post.category))]
+const selectedCategory = ref('全部')
 const searchQuery = ref('')
 const searchInput = ref(null)
 const routeHash = ref(window.location.hash)
-const currentSlug = computed(() => routeHash.value.match(/^#\/post\/([^/?#]+)/u)?.[1])
+const currentSlug = computed(() => {
+  const match = routeHash.value.match(/^#\/post\/([^/?#]+)/u)
+  return match ? decodeURIComponent(match[1]) : undefined
+})
 const selectedPost = computed(() => posts.find((post) => post.slug === currentSlug.value))
 const filteredPosts = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase()
 
   return posts.filter((post) => {
     const matchesCategory =
-      selectedCategory.value === '全部文章' || post.category === selectedCategory.value
+      selectedCategory.value === '全部' || post.category === selectedCategory.value
     const matchesQuery =
       !query ||
       [post.title, post.description, post.category, ...post.tags]
@@ -127,17 +139,154 @@ markdown.renderer.rules.link_open = (tokens, index, options, environment, render
   return defaultLinkRenderer(tokens, index, options, environment, renderer)
 }
 
+/* ===== TOC generation: inject heading ids during render ===== */
+const tocHeadings = ref([])
+const activeHeading = ref('')
+const articleEl = ref(null)
+let headingObserver = null
+
+function slugifyHeading(text) {
+  const base = text
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s-]/gu, '')
+    .replace(/\s+/g, '-')
+  return base || 'heading'
+}
+
+// heading_open doesn't exist in markdown-it rules by default,
+// so we register a custom renderer that handles it fully.
+let _tocHeadings = []
+let _headingIndex = new Map()
+
+markdown.renderer.rules.heading_open = (tokens, index) => {
+  const token = tokens[index]
+  const level = Number(token.tag.slice(1))
+
+  if (level >= 1 && level <= 3) {
+    const inlineToken = tokens[index + 1]
+    const text = inlineToken?.content || ''
+    let id = slugifyHeading(text)
+
+    const count = _headingIndex.get(id) || 0
+    _headingIndex.set(id, count + 1)
+    if (count > 0) id = `${id}-${count}`
+
+    token.attrSet('id', id)
+    _tocHeadings.push({ id, text, level })
+  }
+
+  // Generate heading HTML manually (no default renderer to delegate to)
+  const tag = token.tag
+  const attrs = token.attrs ? ' ' + token.attrs.map(([k, v]) => `${k}="${v}"`).join(' ') : ''
+  return `<${tag}${attrs}>`
+}
+
 const renderedContent = computed(() => {
   if (!selectedPost.value) return ''
 
-  return markdown.render(selectedPost.value.content, {
+  _tocHeadings = []
+  _headingIndex = new Map()
+
+  const html = markdown.render(selectedPost.value.content, {
     documentPath: selectedPost.value.path,
   })
+
+  tocHeadings.value = _tocHeadings
+  activeHeading.value = _tocHeadings[0]?.id || ''
+
+  return html
+})
+
+function setupHeadingObserver() {
+  headingObserver?.disconnect()
+
+  nextTick(() => {
+    const container = articleEl.value
+    if (!container || tocHeadings.value.length === 0) return
+
+    const elements = tocHeadings.value
+      .map((h) => document.getElementById(h.id))
+      .filter(Boolean)
+
+    headingObserver = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            activeHeading.value = entry.target.id
+            break
+          }
+        }
+      },
+      { rootMargin: '-80px 0px -60% 0px', threshold: 0.1 }
+    )
+
+    elements.forEach((el) => headingObserver.observe(el))
+  })
+}
+
+function scrollToHeading(id) {
+  const el = document.getElementById(id)
+  if (!el) return
+
+  activeHeading.value = id
+  const top = el.getBoundingClientRect().top + window.scrollY - 72
+  window.scrollTo({ top, behavior: 'smooth' })
+}
+
+watch(selectedPost, () => {
+  if (selectedPost.value) {
+    nextTick(() => setupHeadingObserver())
+  } else {
+    headingObserver?.disconnect()
+  }
+})
+
+watch(renderedContent, () => {
+  if (selectedPost.value) {
+    nextTick(() => setupHeadingObserver())
+  }
 })
 
 function syncRoute() {
   routeHash.value = window.location.hash
 }
+
+/* 显式函数处理点击：模板内联给 ref 赋值不可靠，这里直接写 .value 并同步 URL */
+function selectCategory(category) {
+  selectedCategory.value = category
+  window.location.hash = '#/'
+}
+
+function resetFilters() {
+  searchQuery.value = ''
+  selectedCategory.value = '全部'
+}
+
+/* ===== Scroll UI: progress bar + back-to-top ===== */
+const scrollProgress = ref(0)
+const showBackTop = ref(false)
+
+function onScroll() {
+  const doc = document.documentElement
+  const max = doc.scrollHeight - window.innerHeight
+  scrollProgress.value = max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0
+  showBackTop.value = window.scrollY > 320
+}
+
+function scrollToTop() {
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
+
+/* ===== Prev / next article ===== */
+const neighbors = computed(() => {
+  if (!selectedPost.value) return null
+  const index = posts.findIndex((post) => post.slug === selectedPost.value.slug)
+  return {
+    newer: index > 0 ? posts[index - 1] : null,
+    older: index < posts.length - 1 ? posts[index + 1] : null,
+  }
+})
 
 function focusSearch(event) {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !selectedPost.value) {
@@ -149,135 +298,93 @@ function focusSearch(event) {
 onMounted(() => {
   window.addEventListener('hashchange', syncRoute)
   window.addEventListener('keydown', focusSearch)
+  window.addEventListener('scroll', onScroll, { passive: true })
+  onScroll()
+  if (selectedPost.value) {
+    nextTick(() => setupHeadingObserver())
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('hashchange', syncRoute)
   window.removeEventListener('keydown', focusSearch)
+  window.removeEventListener('scroll', onScroll)
+  headingObserver?.disconnect()
 })
 </script>
 
 <template>
+  <MouseTrailBackground />
+
+  <div class="read-progress" :class="{ visible: scrollProgress > 0 && scrollProgress < 100 }">
+    <span :style="{ width: `${scrollProgress}%` }"></span>
+  </div>
+
   <div class="site-shell">
-    <aside class="sidebar">
-      <a class="brand" href="#/" aria-label="回到博客首页">
-        <span class="brand-mark">m</span>
-        <span>慢慢写</span>
-      </a>
-
-      <div class="sidebar-intro">
-        <p class="eyebrow">PERSONAL JOURNAL</p>
-        <h1>把日子写成<br />喜欢的样子。</h1>
-        <p class="intro-copy">关于设计、代码，还有那些值得记下来的日常。</p>
+    <!-- Top Navigation -->
+    <nav class="topnav">
+      <div class="nav-left">
+        <a class="brand" href="#/" aria-label="回到首页">
+          <span class="brand-mark">学</span>
+          <span>学习笔记</span>
+        </a>
+        <div class="nav-links">
+          <button
+            v-for="category in categories"
+            :key="category"
+            class="nav-link"
+            :class="{ active: selectedCategory === category }"
+            @click="selectCategory(category)"
+          >
+            {{ category }}
+          </button>
+        </div>
       </div>
-
-      <nav class="category-nav" aria-label="文章分类">
-        <span class="nav-label">浏览分类</span>
-        <button
-          v-for="category in categories"
-          :key="category"
-          class="category-link"
-          :class="{ active: selectedCategory === category }"
-          @click="selectedCategory = category"
-        >
-          <span>{{ category }}</span>
-          <span class="category-count">
-            {{ category === '全部文章' ? posts.length : posts.filter((post) => post.category === category).length }}
-          </span>
-        </button>
-      </nav>
-
-      <div class="sidebar-footer">
-        <span class="status-dot"></span>
-        <span>持续更新中</span>
-        <span class="footer-divider">·</span>
-        <span>{{ posts.length }} 篇文章</span>
-      </div>
-    </aside>
-
-    <main class="main-content">
-      <header class="topbar">
-        <a v-if="selectedPost" class="back-link" href="#/">← <span>所有文章</span></a>
-        <span v-else class="breadcrumb">个人博客 <span>/</span> 文章列表</span>
-
-        <label v-if="!selectedPost" class="search-box">
+      <div class="nav-right">
+        <label class="search-box">
           <span class="search-icon" aria-hidden="true">⌕</span>
           <input
             ref="searchInput"
             v-model="searchQuery"
             type="search"
             placeholder="搜索文章…"
-            aria-label="搜索文章"
+            aria-label="搜索"
           />
-          <kbd>⌘ K</kbd>
+          <kbd>⌘K</kbd>
         </label>
-      </header>
+      </div>
+    </nav>
 
-      <section v-if="selectedPost" class="article-view">
-        <div class="article-heading">
-          <div class="article-meta">
-            <span class="article-category">{{ selectedPost.category }}</span>
-            <span v-if="selectedPost.date" class="meta-separator">·</span>
-            <time v-if="selectedPost.date">{{ selectedPost.date }}</time>
-          </div>
-          <h2>{{ selectedPost.title }}</h2>
-          <p v-if="selectedPost.description" class="article-description">
-            {{ selectedPost.description }}
-          </p>
-          <div v-if="selectedPost.tags.length" class="tag-list">
-            <span v-for="tag in selectedPost.tags" :key="tag" class="tag"># {{ tag }}</span>
-          </div>
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Article List View -->
+      <template v-if="!selectedPost">
+        <div class="content-header">
+          <span class="content-title">
+            {{ selectedCategory === '全部' ? '全部文章' : selectedCategory }}
+          </span>
+          <span class="content-count">共 {{ filteredPosts.length }} 篇</span>
         </div>
 
-        <img
-          v-if="selectedPost.cover"
-          class="article-cover"
-          :src="selectedPost.cover"
-          :alt="selectedPost.title"
-        />
-        <article class="markdown-body" v-html="renderedContent"></article>
-        <div class="article-end"><span>✳</span> 感谢阅读</div>
-      </section>
-
-      <section v-else class="home-view">
-        <div class="page-heading">
-          <div>
-            <p class="eyebrow">NOTES & STORIES</p>
-            <h2>最近写了些什么<span class="heading-period">.</span></h2>
-            <p class="page-description">一些关于生活、创作与技术的小小记录。</p>
-          </div>
-          <span class="article-total"><strong>{{ filteredPosts.length }}</strong> 篇文章</span>
-        </div>
-
-        <div v-if="filteredPosts.length" class="post-grid">
+        <div v-if="filteredPosts.length" class="post-list">
           <a
-            v-for="(post, index) in filteredPosts"
+            v-for="post in filteredPosts"
             :key="post.slug"
-            class="post-card"
-            :class="{ 'post-card-featured': index === 0 && selectedCategory === '全部文章' && !searchQuery }"
+            class="post-item"
             :href="`#/post/${encodeURIComponent(post.slug)}`"
           >
-            <div v-if="post.cover" class="post-cover">
-              <img :src="post.cover" :alt="post.title" loading="lazy" />
-              <span v-if="index === 0 && selectedCategory === '全部文章' && !searchQuery" class="featured-label">
-                最新文章
-              </span>
-            </div>
-            <div v-else class="post-cover post-cover-placeholder">
-              <span class="placeholder-mark">✳</span>
-              <span class="placeholder-category">{{ post.category }}</span>
-            </div>
-            <div class="post-card-body">
-              <div class="post-meta">
-                <span>{{ post.category }}</span>
-                <span v-if="post.date" class="meta-separator">·</span>
-                <time v-if="post.date">{{ post.date }}</time>
+            <div class="post-item-body">
+              <div class="post-item-header">
+                <span class="post-category">{{ post.category }}</span>
+                <span v-if="post.date" class="post-date">{{ post.date }}</span>
               </div>
               <h3>{{ post.title }}</h3>
               <p>{{ post.description }}</p>
-              <div class="post-card-footer">
-                <span>{{ post.tags.slice(0, 2).map((tag) => `#${tag}`).join('　') }}</span>
-                <span class="read-more">阅读文章 <span aria-hidden="true">↗</span></span>
+              <div class="post-item-footer">
+                <div class="post-tags">
+                  <span v-for="tag in post.tags.slice(0, 3)" :key="tag" class="post-tag">#{{ tag }}</span>
+                </div>
+                <span class="read-more">阅读全文 →</span>
               </div>
             </div>
           </a>
@@ -286,15 +393,98 @@ onUnmounted(() => {
         <div v-else class="empty-state">
           <span class="empty-mark">⌕</span>
           <h3>没有找到文章</h3>
-          <p>试试其他关键词或分类吧。</p>
-          <button @click="searchQuery = ''; selectedCategory = '全部文章'">查看所有文章</button>
+          <p>换个关键词或分类试试</p>
+          <button @click="resetFilters()">查看全部文章</button>
         </div>
 
         <footer class="page-footer">
-          <span>写下所见，也写下所想。</span>
-          <span>© 2026 慢慢写</span>
+          学习笔记 · 记录学习与成长 · © 2026
         </footer>
-      </section>
+      </template>
+
+      <!-- Article Detail View -->
+      <template v-else>
+        <div class="article-layout">
+          <!-- Left: TOC sidebar -->
+          <aside v-if="tocHeadings.length" class="toc-sidebar">
+            <div class="toc-inner">
+              <span class="toc-label">目录</span>
+              <nav class="toc-nav">
+                <a
+                  v-for="heading in tocHeadings"
+                  :key="heading.id"
+                  class="toc-item"
+                  :class="[
+                    `toc-level-${heading.level}`,
+                    { active: activeHeading === heading.id },
+                  ]"
+                  :href="`#${heading.id}`"
+                  @click.prevent="scrollToHeading(heading.id)"
+                >
+                  <span class="toc-dot"></span>
+                  <span class="toc-text">{{ heading.text }}</span>
+                </a>
+              </nav>
+            </div>
+          </aside>
+
+          <!-- Right: Article content -->
+          <div class="article-view">
+            <a class="back-link" href="#/">返回列表</a>
+
+            <header class="article-header">
+              <div class="article-meta">
+                <span class="article-category">{{ selectedPost.category }}</span>
+                <time v-if="selectedPost.date">{{ selectedPost.date }}</time>
+                <span class="read-time">约 {{ selectedPost.readMinutes }} 分钟</span>
+              </div>
+              <h1>{{ selectedPost.title }}</h1>
+              <p v-if="selectedPost.description" class="article-description">
+                {{ selectedPost.description }}
+              </p>
+              <div v-if="selectedPost.tags.length" class="tag-list">
+                <span v-for="tag in selectedPost.tags" :key="tag" class="tag"># {{ tag }}</span>
+              </div>
+            </header>
+
+            <article ref="articleEl" class="markdown-body" v-html="renderedContent"></article>
+
+            <nav v-if="neighbors" class="neighbor-nav" aria-label="相邻文章">
+              <a
+                v-if="neighbors.older"
+                class="neighbor-link neighbor-prev"
+                :href="`#/post/${encodeURIComponent(neighbors.older.slug)}`"
+              >
+                <span class="neighbor-label">← 上一篇</span>
+                <span class="neighbor-title">{{ neighbors.older.title }}</span>
+              </a>
+              <span v-else class="neighbor-spacer"></span>
+              <a
+                v-if="neighbors.newer"
+                class="neighbor-link neighbor-next"
+                :href="`#/post/${encodeURIComponent(neighbors.newer.slug)}`"
+              >
+                <span class="neighbor-label">下一篇 →</span>
+                <span class="neighbor-title">{{ neighbors.newer.title }}</span>
+              </a>
+              <span v-else class="neighbor-spacer"></span>
+            </nav>
+
+            <footer class="article-footer">
+              <span>✦</span> 感谢阅读，欢迎交流
+            </footer>
+          </div>
+        </div>
+      </template>
     </main>
+
+    <button
+      class="back-top"
+      :class="{ visible: showBackTop }"
+      aria-label="回到顶部"
+      @click="scrollToTop"
+    >
+      ↑
+    </button>
   </div>
 </template>

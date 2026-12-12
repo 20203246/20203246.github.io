@@ -5,7 +5,6 @@ category: 编译原理
 description: llvm 概念
 tags:
   - 编译原理
-cover: ./images/gentle-notes.svg
 ---
 
 # MLIR 中文版
