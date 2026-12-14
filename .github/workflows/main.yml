@@ -51,6 +51,7 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: ./dist
+          name: github-pages
 
       - name: Deploy to GitHub Pages
         id: deployment
