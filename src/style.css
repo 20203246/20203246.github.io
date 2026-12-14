@@ -97,6 +97,12 @@ button { color: inherit; cursor: pointer; }
   color: #fff;
   font-size: 12px;
   font-weight: 600;
+  transition: transform 200ms ease, box-shadow 200ms ease;
+}
+
+.brand:hover .brand-mark {
+  transform: scale(1.05);
+  box-shadow: 0 2px 8px rgba(194, 65, 12, 0.25);
 }
 
 .nav-links {
@@ -112,12 +118,17 @@ button { color: inherit; cursor: pointer; }
   color: var(--muted);
   font-size: 13px;
   font-weight: 400;
-  transition: color 160ms ease, background 160ms ease;
+  transition: color 200ms ease, background 200ms ease, transform 150ms ease;
 }
 
 .nav-link:hover {
   color: var(--ink);
   background: var(--accent-subtle);
+  transform: translateY(-1px);
+}
+
+.nav-link:active {
+  transform: translateY(0);
 }
 
 .nav-link.active {
@@ -212,28 +223,27 @@ button { color: inherit; cursor: pointer; }
   font-weight: 300;
 }
 
-/* 编辑室风格：文章不用卡片包裹，用排版间距分组 */
+/* 淡化卡片包裹：微妙边框+阴影+圆角，比原来更轻 */
 .post-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
+  display: grid;
+  gap: 12px;
 }
 
 .post-item {
   display: block;
-  padding: 24px 0;
-  border-bottom: 1px solid var(--line);
-  background: transparent;
-  transition: all 200ms ease;
+  padding: 20px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: all 220ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
   cursor: pointer;
 }
 
-.post-item:last-child {
-  border-bottom: none;
-}
-
 .post-item:hover {
-  padding-left: 8px;
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-md);
+  transform: translateY(-2px);
 }
 
 .post-item:hover h3 {
@@ -257,12 +267,18 @@ button { color: inherit; cursor: pointer; }
   color: var(--accent);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+  transition: opacity 200ms ease;
 }
 
 .post-category::before {
   content: '/';
   margin-right: 6px;
   color: var(--line-strong);
+  transition: color 200ms ease;
+}
+
+.post-item:hover .post-category::before {
+  color: var(--accent);
 }
 
 .post-date {
@@ -321,11 +337,13 @@ button { color: inherit; cursor: pointer; }
   color: var(--muted);
   font-size: 12px;
   font-weight: 400;
-  transition: color 150ms ease;
+  transition: color 200ms ease, transform 200ms ease;
+  display: inline-block;
 }
 
 .post-item:hover .read-more {
   color: var(--accent);
+  transform: translateX(3px);
 }
 
 /* ===================== Empty State ===================== */
@@ -440,12 +458,13 @@ button { color: inherit; cursor: pointer; }
   color: var(--ink-secondary);
   font-size: 12px;
   font-weight: 400;
-  transition: all 180ms ease;
+  transition: all 200ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
 }
 
 .tag:hover {
   background: var(--accent-subtle);
   color: var(--accent);
+  transform: translateY(-1px);
 }
 
 /* ===================== Markdown Body ===================== */
@@ -499,6 +518,12 @@ button { color: inherit; cursor: pointer; }
   margin: 28px auto;
   border-radius: var(--radius);
   box-shadow: var(--shadow-md);
+  transition: box-shadow 250ms ease, transform 250ms ease;
+}
+
+.markdown-body img:hover {
+  box-shadow: var(--shadow-lg);
+  transform: scale(1.01);
 }
 
 .markdown-body blockquote {
@@ -508,6 +533,11 @@ button { color: inherit; cursor: pointer; }
   background: var(--accent-subtle);
   color: var(--ink-secondary);
   font-weight: 300;
+  transition: background 200ms ease;
+}
+
+.markdown-body blockquote:hover {
+  background: var(--accent-ring);
 }
 
 .markdown-body blockquote p { margin: 0.5em 0; }
@@ -666,7 +696,7 @@ button { color: inherit; cursor: pointer; }
   font-size: 12px;
   font-weight: 300;
   line-height: 1.5;
-  transition: all 160ms ease;
+  transition: all 200ms ease;
   cursor: pointer;
   text-decoration: none;
   position: relative;
@@ -674,6 +704,7 @@ button { color: inherit; cursor: pointer; }
 
 .toc-item:hover {
   color: var(--ink-secondary);
+  padding-left: 14px;
 }
 
 .toc-item.active {
@@ -720,16 +751,16 @@ button { color: inherit; cursor: pointer; }
 .toc-level-2 { padding-left: 22px; }
 .toc-level-3 { padding-left: 32px; font-size: 11px; }
 
-/* 文章视图：不用卡片包裹，直接排版 */
+/* 文章视图：淡化包裹——微妙的表面+边框，不抢眼 */
 .article-layout .article-view {
   flex: 1;
   min-width: 0;
   max-width: var(--article-width);
-  padding: 0;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
+  padding: 36px 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
 }
 
 /* ===================== 鼠标轨迹背景 ===================== */
@@ -795,6 +826,11 @@ button { color: inherit; cursor: pointer; }
   border-color: var(--accent);
   color: var(--accent);
   box-shadow: var(--shadow-md);
+  transform: translateY(-3px);
+}
+
+.back-top:active {
+  transform: translateY(0);
 }
 
 /* ===================== 上/下篇导航 ===================== */
@@ -812,8 +848,17 @@ button { color: inherit; cursor: pointer; }
   flex-direction: column;
   gap: 4px;
   max-width: 46%;
-  padding: 12px 0;
-  transition: all 160ms ease;
+  padding: 12px 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  transition: all 200ms ease;
+}
+
+.neighbor-link:hover {
+  border-color: var(--line);
+  background: var(--surface-raised);
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-sm);
 }
 
 .neighbor-link:hover .neighbor-title {
@@ -883,7 +928,7 @@ button { color: inherit; cursor: pointer; }
 @keyframes rise-in {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -891,29 +936,108 @@ button { color: inherit; cursor: pointer; }
   }
 }
 
-.post-item {
-  animation: rise-in 400ms cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
-.post-item:nth-child(2) { animation-delay: 40ms; }
-.post-item:nth-child(3) { animation-delay: 80ms; }
-.post-item:nth-child(4) { animation-delay: 120ms; }
-.post-item:nth-child(5) { animation-delay: 160ms; }
-.post-item:nth-child(6) { animation-delay: 200ms; }
-.post-item:nth-child(n + 7) { animation-delay: 240ms; }
+@keyframes slide-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
 
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* 文章列表入场：交错上升 */
+.post-item {
+  animation: rise-in 450ms cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+}
+
+.post-item:nth-child(1) { animation-delay: 0ms; }
+.post-item:nth-child(2) { animation-delay: 50ms; }
+.post-item:nth-child(3) { animation-delay: 100ms; }
+.post-item:nth-child(4) { animation-delay: 150ms; }
+.post-item:nth-child(5) { animation-delay: 200ms; }
+.post-item:nth-child(6) { animation-delay: 250ms; }
+.post-item:nth-child(n + 7) { animation-delay: 300ms; }
+
+/* 文章详情入场：内容缩放淡入，TOC 从左侧滑入 */
 .article-layout .article-view {
-  animation: rise-in 360ms ease backwards;
+  animation: scale-in 400ms cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
 }
 
 .toc-sidebar {
-  animation: rise-in 360ms 60ms ease backwards;
+  animation: slide-in-right 380ms 80ms cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+}
+
+/* 导航栏入场：从顶部淡入下滑 */
+@keyframes nav-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.topnav {
+  animation: nav-drop 350ms cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
+}
+
+/* 内容区头部淡入 */
+.content-header {
+  animation: fade-in 300ms 100ms ease backwards;
+}
+
+/* 空状态：弹跳缩放 */
+.empty-state {
+  animation: scale-in 350ms cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+
+/* 返回链接：从左侧滑入 */
+.back-link {
+  animation: slide-in-right 300ms ease backwards;
+}
+
+/* 底部导航：延迟淡入 */
+.neighbor-nav {
+  animation: fade-in 400ms 200ms ease backwards;
+}
+
+/* 页脚淡入 */
+.page-footer,
+.article-footer {
+  animation: fade-in 350ms 150ms ease backwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .post-item,
   .article-layout .article-view,
-  .toc-sidebar {
+  .toc-sidebar,
+  .topnav,
+  .content-header,
+  .empty-state,
+  .back-link,
+  .neighbor-nav,
+  .page-footer,
+  .article-footer {
     animation: none;
   }
 }
