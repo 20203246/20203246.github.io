@@ -553,15 +553,74 @@ button { color: inherit; cursor: pointer; }
   color: var(--accent);
 }
 
-.markdown-body pre {
-  overflow-x: auto;
-  padding: 18px 20px;
+.markdown-body .code-block {
+  position: relative;
+  margin: 1.4em 0;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: #1c1917;
-  color: #e7e5e4;
+  background: #faf8f5;
+  overflow: hidden;
+}
+
+.markdown-body .code-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #f0ede8;
+  font-size: 12px;
+}
+
+.markdown-body .code-lang {
+  color: var(--muted);
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
+}
+
+.markdown-body .copy-btn {
+  padding: 2px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  cursor: pointer;
+  line-height: 1.4;
+  transition: all 180ms ease;
+}
+
+.markdown-body .copy-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: var(--shadow-sm);
+}
+
+.markdown-body .copy-btn.copied {
+  border-color: #16a34a;
+  color: #16a34a;
+  background: rgba(22, 163, 74, 0.06);
+}
+
+.markdown-body .code-block pre {
+  overflow-x: auto;
+  padding: 16px 20px;
+  margin: 0;
+  background: transparent;
+  color: #1c1917;
   font-size: 13px;
   line-height: 1.7;
-  margin: 1.4em 0;
+  border-radius: 0;
+}
+
+.markdown-body .code-block pre code {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font-weight: 400;
+  font-family: 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Consolas', monospace;
 }
 
 .markdown-body code {
@@ -573,12 +632,38 @@ button { color: inherit; cursor: pointer; }
   font-weight: 500;
 }
 
-.markdown-body pre code {
-  padding: 0;
-  background: transparent;
-  color: inherit;
-  font-weight: 400;
-}
+/* ===== highlight.js 亮色语法高亮（GitHub Light 风格） ===== */
+.hljs { color: #1c1917; }
+.hljs-comment,
+.hljs-quote { color: #6e7781; font-style: italic; }
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst { color: #cf222e; font-weight: 500; }
+.hljs-string,
+.hljs-title.infer,
+.hljs-attribute { color: #0a3069; }
+.hljs-number,
+.hljs-literal,
+.hljs-built_in,
+.hljs-type { color: #0550ae; }
+.hljs-variable,
+.hljs-template-variable,
+.hljs-title,
+.hljs-function .hljs-title { color: #8250df; }
+.hljs-name,
+.hljs-selector-id,
+.hljs-selector-class,
+.hljs-section,
+.hljs-title.class_,
+.hljs-title.function_ { color: #953800; font-weight: 500; }
+.hljs-symbol,
+.hljs-bullet,
+.hljs-meta,
+.hljs-link { color: #116329; }
+.hljs-deletion { color: #82071e; background: #ffebe9; }
+.hljs-addition { color: #116329; background: #dafbe1; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 600; }
 
 .markdown-body table {
   display: block;
@@ -1115,12 +1200,21 @@ button { color: inherit; cursor: pointer; }
   .markdown-body h2 { font-size: 1.2em; }
   .markdown-body h3 { font-size: 1.05em; }
 
-  .markdown-body pre {
-    padding: 14px 16px;
-    font-size: 12px;
+  .markdown-body .code-block {
     margin-left: -14px;
     margin-right: -14px;
     border-radius: 0;
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .markdown-body .code-block pre {
+    padding: 12px 14px;
+    font-size: 12px;
+  }
+
+  .markdown-body .code-header {
+    padding: 6px 14px;
   }
 
   .neighbor-nav {

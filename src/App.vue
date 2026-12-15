@@ -1,8 +1,12 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import MarkdownIt from 'markdown-it'
+import hljs from 'highlight.js/lib/common'
+import hljsLlvm from 'highlight.js/lib/languages/llvm'
 import { parse as parseYaml } from 'yaml'
 import MouseTrailBackground from './MouseTrailBackground.vue'
+
+hljs.registerLanguage('llvm', hljsLlvm)
 
 const markdownFiles = import.meta.glob('/doc/**/*.md', {
   eager: true,
@@ -118,6 +122,65 @@ const markdown = new MarkdownIt({
   linkify: true,
   typographer: true,
 })
+
+/* 代码块高亮 + 复制按钮 */
+function escapeHtml(str) {
+  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+}
+
+markdown.renderer.rules.fence = (tokens, index) => {
+  const token = tokens[index]
+  const code = token.content
+  const lang = token.info.trim().split(/\s+/)[0] || ''
+  let highlighted = ''
+  let langClass = ''
+
+  if (lang && hljs.getLanguage(lang)) {
+    try {
+      highlighted = hljs.highlight(code, { language: lang }).value
+      langClass = ` lang-${lang}`
+    } catch {
+      highlighted = escapeHtml(code)
+    }
+  } else {
+    highlighted = escapeHtml(code)
+  }
+
+  const langLabel = lang ? `<span class="code-lang">${escapeHtml(lang)}</span>` : ''
+  return `<div class="code-block"><div class="code-header">${langLabel}<button class="copy-btn" data-code="${escapeHtml(code)}" aria-label="复制代码">复制</button></div><pre><code class="hljs${langClass}">${highlighted}</code></pre></div>`
+}
+
+/* 复制按钮事件委托 */
+function setupCopyButtons() {
+  nextTick(() => {
+    const article = articleEl.value
+    if (!article) return
+
+    article.querySelectorAll('.copy-btn').forEach((btn) => {
+      btn.onclick = async () => {
+        const code = btn.getAttribute('data-code') || ''
+        try {
+          await navigator.clipboard.writeText(code)
+        } catch {
+          const ta = document.createElement('textarea')
+          ta.value = code
+          ta.style.position = 'fixed'
+          ta.style.opacity = '0'
+          document.body.appendChild(ta)
+          ta.select()
+          document.execCommand('copy')
+          document.body.removeChild(ta)
+        }
+        btn.textContent = '已复制'
+        btn.classList.add('copied')
+        setTimeout(() => {
+          btn.textContent = '复制'
+          btn.classList.remove('copied')
+        }, 1500)
+      }
+    })
+  })
+}
 
 const defaultImageRenderer = markdown.renderer.rules.image
 markdown.renderer.rules.image = (tokens, index, options, environment, renderer) => {
@@ -239,7 +302,7 @@ function scrollToHeading(id) {
 
 watch(selectedPost, () => {
   if (selectedPost.value) {
-    nextTick(() => setupHeadingObserver())
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
   } else {
     headingObserver?.disconnect()
   }
@@ -247,7 +310,7 @@ watch(selectedPost, () => {
 
 watch(renderedContent, () => {
   if (selectedPost.value) {
-    nextTick(() => setupHeadingObserver())
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
   }
 })
 
@@ -304,7 +367,7 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
   if (selectedPost.value) {
-    nextTick(() => setupHeadingObserver())
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
   }
 })
 
