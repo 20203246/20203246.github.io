@@ -132,3 +132,12 @@ static PassPluginLibraryInfo getInstCountPluginInfo() {
           }};
 }
 ```
+
+## 代码执行
+
+```shell
+llvm-project/build/bin/opt -load-pass-plugin=./InstCount.so -passes='inst-count' -disable-output ../test/sample.ll
+
+-load-pass-plugin=...  加载自定义的 .so 插件文件
+-passes=...             指定要运行的 pass，多个以逗号分隔
+```
