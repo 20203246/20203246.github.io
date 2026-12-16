@@ -10,6 +10,8 @@ tags:
 # CRTP
 CRTP(奇异递归模板模式)：派生类把自己作为模板参数传给基类
 
+Curiously Recurring Template Pattern
+
 ```cpp
 // Derived: Base<Derived>
 
