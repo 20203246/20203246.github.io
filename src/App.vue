@@ -109,6 +109,7 @@ const currentSlug = computed(() => {
   const match = routeHash.value.match(/^#\/([^/?#]+)/u)
   return match ? decodeURIComponent(match[1]) : undefined
 })
+const isUbPage = computed(() => /^#\/ub\/?$/u.test(routeHash.value))
 const selectedPost = computed(() => posts.find((post) => post.slug === currentSlug.value))
 const filteredPosts = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase()
@@ -483,19 +484,32 @@ onUnmounted(() => {
             v-for="category in categories"
             :key="category"
             class="nav-link"
-            :class="{ active: selectedCategory === category }"
+            :class="{ active: !isUbPage && selectedCategory === category }"
             @click="selectCategory(category)"
           >
             {{ category }}
           </button>
         </div>
       </div>
+      <div class="nav-right">
+        <a
+          class="nav-link ub-link"
+          :class="{ active: isUbPage }"
+          href="#/ub"
+          :aria-current="isUbPage ? 'page' : undefined"
+        >
+          UB模拟
+        </a>
+      </div>
     </nav>
 
     <!-- Main Content -->
     <main class="main-content">
-      <!-- Article List View -->
-      <template v-if="!selectedPost">
+      <!-- UB Simulation View (placeholder, 后续填充内容) -->
+      <template v-if="isUbPage">
+        <div class="ub-page" aria-label="UB 模拟"></div>
+      </template>
+      <template v-else-if="!selectedPost">
         <div class="doc-layout list-layout">
           <!-- Middle: article list -->
           <div class="doc-main">

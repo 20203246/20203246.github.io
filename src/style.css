@@ -42,6 +42,11 @@
 
 * { box-sizing: border-box; }
 
+/* 始终为滚动条预留宽度：有无滚动条时 header 右侧位置保持一致 */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;
@@ -138,6 +143,49 @@ button { color: inherit; cursor: pointer; }
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--accent);
+}
+
+/* Header 最右侧的 UB 模拟入口：彩色渐变文字，略大于普通导航项 */
+.nav-right {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.nav-link.ub-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 12px;
+  background: linear-gradient(100deg, #2563eb 0%, #7c3aed 32%, #db2777 64%, #f59e0b 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  filter: drop-shadow(0 1px 1px rgba(124, 58, 237, 0.12));
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.nav-link.ub-link:hover {
+  color: transparent;
+  filter: drop-shadow(0 2px 4px rgba(124, 58, 237, 0.28));
+  transform: translateY(-1px);
+}
+
+.nav-link.ub-link.active {
+  color: transparent;
+}
+
+.nav-link.ub-link.active::after {
+  background: linear-gradient(90deg, #2563eb, #7c3aed, #db2777, #f59e0b);
+}
+
+/* UB 模拟页占位：不做填充，直接继承 body 的全局背景 */
+.ub-page {
+  min-height: calc(100vh - var(--nav-height) - 56px);
 }
 
 /* ===================== Main Content ===================== */
@@ -1337,6 +1385,7 @@ button { color: inherit; cursor: pointer; }
   }
   .nav-links { display: none; }
   .brand { font-size: 15px; gap: 7px; }
+  .nav-link.ub-link { font-size: 16px; padding: 6px 8px; }
 
   .main-content {
     padding: calc(var(--nav-height) + 20px) 14px 0;
