@@ -72,7 +72,7 @@ button { color: inherit; cursor: pointer; }
   height: var(--nav-height);
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(16px, 3vw, 32px) 0 clamp(12px, 1.5vw, 20px);
+  padding: 0 clamp(16px, 3vw, 32px) 0 clamp(20px, 2.5vw, 32px);
   border-bottom: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(12px) saturate(150%);
@@ -752,23 +752,28 @@ button { color: inherit; cursor: pointer; }
 /* ===================== Doc Layout: 左树 + 内容 + 右 TOC ===================== */
 .doc-layout {
   display: flex;
-  align-items: flex-start;
+  align-items: stretch;
   gap: 24px;
-  padding-bottom: 56px;
   /* 负上边距让侧栏灰底贴齐导航栏下沿 */
   margin-top: calc(-1 * (var(--nav-height) + 24px));
   padding-top: calc(var(--nav-height) + 24px);
+  /* 负下边距让灰底延伸到页面最底 */
+  padding-bottom: 0;
+  margin-bottom: calc(-1 * 56px);
 }
 
-/* 侧栏贴页面最左、最上：负外边距抵消 main-content 的内边距；#F9FAFF 底带右分隔线 */
+/* 侧栏：全高 #F9FAFF 色块上下贴屏幕，内容 sticky 跟随滚动 */
 .doc-sidebar {
   position: sticky;
   top: var(--nav-height);
   flex: 0 0 var(--sidebar-width);
+  align-self: flex-start;
+  height: calc(100vh - var(--nav-height));
   max-height: calc(100vh - var(--nav-height));
   overflow-y: auto;
   margin-left: calc(-1 * clamp(16px, 3vw, 32px));
   margin-top: calc(-1 * (var(--nav-height) + 24px));
+  margin-bottom: calc(-1 * (var(--nav-height) + 24px));
   padding: 16px 16px 24px clamp(16px, 3vw, 32px);
   border-right: 1px solid var(--line);
   background: #f9faff;
