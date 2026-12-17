@@ -1,6 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 
+const STORAGE_KEY = 'ub-sim-config-v1'
+
 /* ===== 固定规格：Block / Bank / Bank Group 结构 ===== */
 const BLOCK_BYTES = 32
 const BANK_BYTES = 4 * 1024
@@ -8,61 +10,34 @@ const BANKS_PER_GROUP = 3
 const BLOCKS_PER_BANK = BANK_BYTES / BLOCK_BYTES
 const GROUP_KB = (BANK_BYTES * BANKS_PER_GROUP) / 1024
 
-/* ===== 容量：默认 192 KB，Block 总数按 n = 384 × 2^k 变化（1 个 Bank Group = 384 Block = 12 KB） ===== */
+/* ===== 容量：按芯片型号预设；1 个 Bank Group = 12 KB = 384 Block ===== */
 const BLOCKS_PER_GROUP = BLOCKS_PER_BANK * BANKS_PER_GROUP
-const DEFAULT_CAPACITY_EXP = 4 // 192 KB = 384 × 2^4 Block
-const MIN_CAPACITY_EXP = 0 // 12 KB = 384 × 2^0 Block
-const MAX_CAPACITY_EXP = 5 // 384 KB = 384 × 2^5 Block
-const DEFAULT_CAPACITY_KB = 192
 
-function capacityKbFromExp(exp) {
-  return (BLOCKS_PER_GROUP * 2 ** exp * BLOCK_BYTES) / 1024
-}
-
-function expFromCapacityKb(kb) {
-  const numeric = Number(kb)
-  if (!Number.isFinite(numeric) || numeric <= 0) return DEFAULT_CAPACITY_EXP
-  const exp = Math.log2((numeric * 1024) / (BLOCKS_PER_GROUP * BLOCK_BYTES))
-  return Math.min(MAX_CAPACITY_EXP, Math.max(MIN_CAPACITY_EXP, Math.round(exp)))
-}
+/*
+ * 芯片预设：容量需为 12 KB 的整数倍（保证 Bank Group 完整）。
+ * 910 的 192 KB 是已知规格；其余型号容量暂为占位，拿到实际规格后只改这里即可。
+ */
+const CHIP_PRESETS = [
+  { id: '910', label: 'Ascend 910', capacityKb: 192 },
+  { id: '950', label: 'Ascend 950', capacityKb: 384 },
+]
+const DEFAULT_CHIP_ID = '910'
 
 const storedConfig = loadStoredConfig()
-const capacityExp = ref(
-  Number.isInteger(storedConfig?.capacityExp)
-    ? Math.min(MAX_CAPACITY_EXP, Math.max(MIN_CAPACITY_EXP, storedConfig.capacityExp))
-    : DEFAULT_CAPACITY_EXP
+const chipId = ref(
+  CHIP_PRESETS.some((chip) => chip.id === storedConfig?.chipId)
+    ? storedConfig.chipId
+    : DEFAULT_CHIP_ID
 )
-const capacityKb = computed(() => capacityKbFromExp(capacityExp.value))
+const currentChip = computed(() => CHIP_PRESETS.find((chip) => chip.id === chipId.value) || CHIP_PRESETS[0])
+const capacityKb = computed(() => currentChip.value.capacityKb)
 
-const capacityStepLabels = computed(() => {
-  const parts = []
-  if (capacityExp.value > MIN_CAPACITY_EXP) {
-    parts.push(`− 到 ${capacityKbFromExp(capacityExp.value - 1)} KB`)
-  }
-  if (capacityExp.value < MAX_CAPACITY_EXP) {
-    parts.push(`+ 到 ${capacityKbFromExp(capacityExp.value + 1)} KB`)
-  }
-  return parts.join(' · ')
-})
-
-function changeCapacity(direction) {
-  capacityExp.value = Math.min(
-    MAX_CAPACITY_EXP,
-    Math.max(MIN_CAPACITY_EXP, capacityExp.value + direction)
-  )
+function selectChip(nextId) {
+  if (!CHIP_PRESETS.some((chip) => chip.id === nextId)) return
+  chipId.value = nextId
 }
 
-function setCapacityExp(value) {
-  const numeric = Number(value)
-  if (!Number.isFinite(numeric)) return
-  capacityExp.value = Math.min(MAX_CAPACITY_EXP, Math.max(MIN_CAPACITY_EXP, Math.round(numeric)))
-}
-
-function resetCapacity() {
-  capacityExp.value = DEFAULT_CAPACITY_EXP
-}
-
-const groupCount = computed(() => 2 ** capacityExp.value)
+const groupCount = computed(() => Math.max(1, Math.round(capacityKb.value / GROUP_KB)))
 const bankCount = computed(() => groupCount.value * BANKS_PER_GROUP)
 const totalBlocks = computed(() => bankCount.value * BLOCKS_PER_BANK)
 
@@ -121,8 +96,6 @@ const INPUT_PALETTE = [
   '#a16207',
   '#6366f1',
 ]
-
-const STORAGE_KEY = 'ub-sim-config-v1'
 
 let nextInputId = 0
 let nextColorIndex = 0
@@ -194,7 +167,7 @@ function saveConfig() {
     window.localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
-        capacityExp: capacityExp.value,
+        chipId: chipId.value,
         inputs: inputs.value.map(({ id, name, type, length, color }) => ({
           id,
           name,
@@ -213,6 +186,23 @@ function normalizeLength(input) {
   const numeric = Number(input.length)
   input.length = Number.isFinite(numeric) ? Math.max(1, Math.floor(numeric)) : 1
 }
+
+/* 单个输入最多能放下的元素个数（按整个 UB 容量算） */
+function maxLengthFor(item) {
+  const bytesPerElement = item.typeBytes || TYPE_BY_VALUE[item.type]?.bytes || 4
+  return Math.max(1, Math.floor((totalBlocks.value * BLOCK_BYTES) / bytesPerElement))
+}
+
+/* 滚轮在滑块上也能调整：向上增大、向下减小 */
+function onSliderWheel(input, event) {
+  const delta = event.deltaY < 0 ? 1 : event.deltaY > 0 ? -1 : 0
+  if (!delta) return
+  const max = maxLengthFor(input)
+  const current = Number(input.length) || 1
+  input.length = Math.min(max, Math.max(1, Math.round(current) + delta))
+}
+
+
 
 const allocations = computed(() => {
   let cursor = 0
@@ -237,6 +227,7 @@ const allocations = computed(() => {
 
     return {
       ...input,
+      source: input,
       name: String(input.name || '').trim() || '未命名输入',
       typeLabel: type.short,
       typeBytes: type.bytes,
@@ -463,13 +454,13 @@ function onResize() {
   }
 }
 
-/* 容量变化后旧的悬停信息不再有效 */
-watch(capacityExp, () => {
+/* 芯片型号变化后旧的悬停信息不再有效 */
+watch(chipId, () => {
   hovered.value = null
 })
 
 /* 容量与输入配置改动时写入浏览器本地存储 */
-watch([capacityExp, inputs], saveConfig, { deep: true })
+watch([chipId, inputs], saveConfig, { deep: true })
 
 onMounted(() => {
   window.addEventListener('scroll', onPointerLeave, { passive: true })
@@ -510,52 +501,23 @@ onUnmounted(() => {
           <span class="cap-formula-sub">= {{ totalBlocks }} Block</span>
         </div>
 
-        <div class="cap-actions">
+        <div class="chip-grid" role="group" aria-label="芯片型号">
           <button
-            class="cap-btn"
+            v-for="chip in CHIP_PRESETS"
+            :key="chip.id"
+            class="chip-btn"
+            :class="{ active: chip.id === chipId }"
             type="button"
-            aria-label="容量减半"
-            :disabled="capacityExp <= MIN_CAPACITY_EXP"
-            @click="changeCapacity(-1)"
+            :aria-pressed="chip.id === chipId"
+            @click="selectChip(chip.id)"
           >
-            −
-          </button>
-          <span class="cap-step">{{ capacityStepLabels }}</span>
-          <button
-            class="cap-btn"
-            type="button"
-            aria-label="容量翻倍"
-            :disabled="capacityExp >= MAX_CAPACITY_EXP"
-            @click="changeCapacity(1)"
-          >
-            +
+            <span class="chip-name">{{ chip.label }}</span>
+            <span class="chip-cap">{{ chip.capacityKb }} KB</span>
           </button>
         </div>
-
-        <input
-          :value="capacityExp"
-          class="cap-slider"
-          type="range"
-          :min="MIN_CAPACITY_EXP"
-          :max="MAX_CAPACITY_EXP"
-          step="1"
-          aria-label="UB 容量指数（384 × 2^k Block）"
-          @input="setCapacityExp($event.target.value)"
-        />
-        <div class="cap-scale">
-          <span>{{ formatBlockCount(BLOCKS_PER_GROUP) }} Block</span>
-          <span>默认 384 × 2^{{ DEFAULT_CAPACITY_EXP }} Block</span>
-          <span>{{ formatBlockCount(BLOCKS_PER_GROUP * 2 ** MAX_CAPACITY_EXP) }} Block</span>
-        </div>
-
-        <button
-          class="cap-reset"
-          type="button"
-          :disabled="capacityExp === DEFAULT_CAPACITY_EXP"
-          @click="resetCapacity"
-        >
-          恢复默认 {{ DEFAULT_CAPACITY_KB }} KB
-        </button>
+        <p class="chip-note">
+          容量按芯片型号预设，当前 {{ currentChip.label }}：{{ capacityKb }} KB
+        </p>
 
         <!-- 输入配置 -->
         <div class="input-section">
@@ -577,7 +539,7 @@ onUnmounted(() => {
               <div class="input-fields">
                 <div class="input-line">
                   <input
-                    v-model="item.name"
+                    v-model="item.source.name"
                     class="input-name"
                     type="text"
                     placeholder="输入名"
@@ -594,7 +556,7 @@ onUnmounted(() => {
                 </div>
                 <div class="input-line">
                   <select
-                    v-model="item.type"
+                    v-model="item.source.type"
                     class="input-type"
                     aria-label="数据类型"
                   >
@@ -603,15 +565,26 @@ onUnmounted(() => {
                     </option>
                   </select>
                   <input
-                    v-model.number="item.length"
+                    v-model.number="item.source.length"
                     class="input-length"
                     type="number"
                     min="1"
                     step="1"
                     aria-label="元素个数"
-                    @change="normalizeLength(item)"
+                    @change="normalizeLength(item.source)"
                   />
                 </div>
+                <input
+                  v-model.number="item.source.length"
+                  class="input-length-slider"
+                  type="range"
+                  min="1"
+                  :max="maxLengthFor(item)"
+                  step="1"
+                  :style="{ '--slider-color': item.color }"
+                  :aria-label="`${item.name} 元素个数`"
+                  @wheel.prevent="onSliderWheel(item.source, $event)"
+                />
                 <div class="input-meta">
                   <span>{{ formatBytes(item.bytes) }}</span>
                   <span class="meta-arrow">→</span>
@@ -1005,6 +978,60 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.chip-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #f8fafd;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.chip-btn:hover {
+  border-color: var(--line-strong);
+  background: #ffffff;
+}
+
+.chip-btn.active {
+  border-color: #6366f1;
+  background: linear-gradient(140deg, rgba(99, 102, 241, 0.1), rgba(45, 212, 191, 0.08));
+  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.14);
+}
+
+.chip-name {
+  color: var(--ink);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip-cap {
+  color: var(--muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chip-btn.active .chip-name { color: #4338ca; }
+
+.chip-note {
+  margin: -4px 0 0;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
 .cap-reset {
   width: 100%;
   padding: 7px 10px;
@@ -1191,6 +1218,52 @@ onUnmounted(() => {
 .input-remove:hover {
   background: rgba(220, 38, 38, 0.08);
   color: #dc2626;
+}
+
+
+.input-length-slider {
+  width: 100%;
+  height: 4px;
+  margin: 2px 0;
+  appearance: none;
+  -webkit-appearance: none;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--slider-color, #6366f1) 0%,
+    color-mix(in srgb, var(--slider-color, #6366f1) 55%, #ffffff) 100%
+  );
+  cursor: pointer;
+}
+
+.input-length-slider::-webkit-slider-thumb {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--slider-color, #4f46e5);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+  transition: transform 120ms ease;
+}
+
+.input-length-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.input-length-slider::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: var(--slider-color, #4f46e5);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.28);
+}
+
+.input-length-slider:focus-visible {
+  outline: 2px solid var(--slider-color, #6366f1);
+  outline-offset: 3px;
 }
 
 .input-meta {
