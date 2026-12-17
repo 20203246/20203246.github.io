@@ -4,7 +4,6 @@ import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js/lib/common'
 import hljsLlvm from 'highlight.js/lib/languages/llvm'
 import { parse as parseYaml } from 'yaml'
-import MouseTrailBackground from './MouseTrailBackground.vue'
 
 hljs.registerLanguage('llvm', hljsLlvm)
 
@@ -205,6 +204,50 @@ markdown.renderer.rules.link_open = (tokens, index, options, environment, render
   return defaultLinkRenderer(tokens, index, options, environment, renderer)
 }
 
+/* ===== 左侧文档树：按分类分组 ===== */
+const docTree = computed(() => {
+  const groups = new Map()
+
+  for (const post of posts) {
+    if (!groups.has(post.category)) groups.set(post.category, [])
+    groups.get(post.category).push(post)
+  }
+
+  return [...groups.entries()].map(([category, items]) => ({ category, items }))
+})
+
+const collapsedGroups = ref(new Set())
+
+function toggleGroup(category) {
+  const next = new Set(collapsedGroups.value)
+  next.has(category) ? next.delete(category) : next.add(category)
+  collapsedGroups.value = next
+}
+
+/* 左侧文档树整体隐藏/展开 */
+const sidebarHidden = ref(false)
+
+function toggleSidebar() {
+  sidebarHidden.value = !sidebarHidden.value
+}
+
+function filteredTreePosts(items) {
+  const query = searchQuery.value.trim().toLocaleLowerCase()
+  if (!query) return items
+
+  return items.filter((post) =>
+    [post.title, post.description, post.category, ...post.tags]
+      .join(' ')
+      .toLocaleLowerCase()
+      .includes(query)
+  )
+}
+
+/* 把分类路径拆成面包屑段，用于首页"来自：分类/文档" */
+function categorySegments(category) {
+  return category === '无分类' ? [] : category.split('/')
+}
+
 /* ===== TOC generation: inject heading ids during render ===== */
 const tocHeadings = ref([])
 const activeHeading = ref('')
@@ -225,28 +268,59 @@ function slugifyHeading(text) {
 let _tocHeadings = []
 let _headingIndex = new Map()
 
+/* 预处理：只移除正文里第一个一级标题（与 title-banner 重复）。
+   其余一级标题是正文小节标题，正常渲染并进入右侧目录。 */
+markdown.core.ruler.push('remove-first-h1', (state) => {
+  const tokens = state.tokens
+  const output = []
+  let removedFirstH1 = false
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (!removedFirstH1 && token.type === 'heading_open' && token.tag === 'h1') {
+      removedFirstH1 = true
+      i += 2
+      continue
+    }
+    output.push(token)
+  }
+
+  state.tokens = output
+})
+
 markdown.renderer.rules.heading_open = (tokens, index) => {
   const token = tokens[index]
   const level = Number(token.tag.slice(1))
+  const inlineToken = tokens[index + 1]
+  const text = inlineToken?.content || ''
+  let id = slugifyHeading(text)
+
+  const count = _headingIndex.get(id) || 0
+  _headingIndex.set(id, count + 1)
+  if (count > 0) id = `${id}-${count}`
+
+  token.attrSet('id', id)
 
   if (level >= 1 && level <= 3) {
-    const inlineToken = tokens[index + 1]
-    const text = inlineToken?.content || ''
-    let id = slugifyHeading(text)
-
-    const count = _headingIndex.get(id) || 0
-    _headingIndex.set(id, count + 1)
-    if (count > 0) id = `${id}-${count}`
-
-    token.attrSet('id', id)
     _tocHeadings.push({ id, text, level })
   }
 
   // Generate heading HTML manually (no default renderer to delegate to)
   const tag = token.tag
   const attrs = token.attrs ? ' ' + token.attrs.map(([k, v]) => `${k}="${v}"`).join(' ') : ''
-  return `<${tag}${attrs}>`
+  const anchor = `<a class="header-anchor" href="#${id}" aria-label="跳转到此标题">#</a>`
+  return `<${tag}${attrs}>${anchor}`
 }
+
+/* 表格包裹圆角外框，贴合 Ascend 文档表格样式 */
+
+const defaultTableOpen = markdown.renderer.rules.table_open
+markdown.renderer.rules.table_open = (tokens, index, options, environment, renderer) =>
+  `<div class="table-wrap">${defaultTableOpen(tokens, index, options, environment, renderer)}`
+
+const defaultTableClose = markdown.renderer.rules.table_close
+markdown.renderer.rules.table_close = (tokens, index, options, environment, renderer) =>
+  `${defaultTableClose(tokens, index, options, environment, renderer)}</div>`
 
 const renderedContent = computed(() => {
   if (!selectedPost.value) return ''
@@ -380,8 +454,6 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <MouseTrailBackground />
-
   <div class="read-progress" :class="{ visible: scrollProgress > 0 && scrollProgress < 100 }">
     <span :style="{ width: `${scrollProgress}%` }"></span>
   </div>
@@ -391,7 +463,6 @@ onUnmounted(() => {
     <nav class="topnav">
       <div class="nav-left">
         <a class="brand" href="#/" aria-label="回到首页">
-          <span class="brand-mark">学</span>
           <span>学习笔记</span>
         </a>
         <div class="nav-links">
@@ -406,105 +477,168 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
-      <div class="nav-right">
-        <label class="search-box">
-          <span class="search-icon" aria-hidden="true">⌕</span>
-          <input
-            ref="searchInput"
-            v-model="searchQuery"
-            type="search"
-            placeholder="搜索文章…"
-            aria-label="搜索"
-          />
-          <kbd>⌘K</kbd>
-        </label>
-      </div>
     </nav>
 
     <!-- Main Content -->
     <main class="main-content">
       <!-- Article List View -->
       <template v-if="!selectedPost">
-        <div class="content-header">
-          <span class="content-title">
-            {{ selectedCategory === '全部' ? '全部文章' : selectedCategory }}
-          </span>
-          <span class="content-count">共 {{ filteredPosts.length }} 篇</span>
-        </div>
+        <div class="doc-layout list-layout">
+          <!-- Middle: article list -->
+          <div class="doc-main">
+            <div class="home-card">
+              <div class="content-header">
+                <span class="content-title">
+                  {{ selectedCategory === '全部' ? '全部文章' : selectedCategory }}
+                </span>
+                <span class="content-count">共 {{ filteredPosts.length }} 篇</span>
+              </div>
 
-        <div v-if="filteredPosts.length" class="post-list">
-          <a
-            v-for="post in filteredPosts"
-            :key="post.slug"
-            class="post-item"
-            :href="`#/post/${encodeURIComponent(post.slug)}`"
-          >
-            <div class="post-item-body">
-              <div class="post-item-header">
-                <span class="post-category">{{ post.category }}</span>
-                <span v-if="post.date" class="post-date">{{ post.date }}</span>
+              <div v-if="filteredPosts.length" class="post-list">
+                <a
+                  v-for="post in filteredPosts"
+                  :key="post.slug"
+                  class="post-item"
+                  :href="`#/post/${encodeURIComponent(post.slug)}`"
+                >
+                  <h3>{{ post.title }}</h3>
+                  <p>{{ post.description }}</p>
+                  <div class="post-item-footer">
+                    <span class="post-source">
+                      <span class="source-label">来自：</span>
+                      <span class="source-path">
+                        <template v-for="(segment, index) in categorySegments(post.category)" :key="segment">
+                          <span :class="index === categorySegments(post.category).length - 1 ? 'source-current' : ''">
+                            {{ segment }}
+                          </span>
+                          <span
+                            v-if="index < categorySegments(post.category).length - 1"
+                            class="source-sep"
+                          >/</span>
+                        </template>
+                        <span class="source-sep">/</span>
+                        <span class="source-current">{{ post.title }}</span>
+                      </span>
+                    </span>
+                    <span v-if="post.date" class="post-date">{{ post.date }}</span>
+                  </div>
+                </a>
               </div>
-              <h3>{{ post.title }}</h3>
-              <p>{{ post.description }}</p>
-              <div class="post-item-footer">
-                <div class="post-tags">
-                  <span v-for="tag in post.tags.slice(0, 3)" :key="tag" class="post-tag">#{{ tag }}</span>
-                </div>
-                <span class="read-more">阅读全文 →</span>
+
+              <div v-else class="empty-state">
+                <span class="empty-mark">⌕</span>
+                <h3>没有找到文章</h3>
+                <p>换个关键词或分类试试</p>
+                <button @click="resetFilters()">查看全部文章</button>
               </div>
+
+              <footer class="page-footer">
+                学习笔记 · 记录学习与成长 · © 2026
+              </footer>
             </div>
-          </a>
+          </div>
         </div>
-
-        <div v-else class="empty-state">
-          <span class="empty-mark">⌕</span>
-          <h3>没有找到文章</h3>
-          <p>换个关键词或分类试试</p>
-          <button @click="resetFilters()">查看全部文章</button>
-        </div>
-
-        <footer class="page-footer">
-          学习笔记 · 记录学习与成长 · © 2026
-        </footer>
       </template>
 
       <!-- Article Detail View -->
       <template v-else>
-        <div class="article-layout">
-          <!-- Left: TOC sidebar -->
-          <aside v-if="tocHeadings.length" class="toc-sidebar">
-            <div class="toc-inner">
-              <span class="toc-label">目录</span>
-              <nav class="toc-nav">
-                <a
-                  v-for="heading in tocHeadings"
-                  :key="heading.id"
-                  class="toc-item"
-                  :class="[
-                    `toc-level-${heading.level}`,
-                    { active: activeHeading === heading.id },
-                  ]"
-                  :href="`#${heading.id}`"
-                  @click.prevent="scrollToHeading(heading.id)"
-                >
-                  <span class="toc-dot"></span>
-                  <span class="toc-text">{{ heading.text }}</span>
-                </a>
-              </nav>
+        <div class="doc-layout" :class="{ 'sidebar-hidden': sidebarHidden }">
+          <!-- 收起后的展开按钮：小圆钮，不遮挡内容 -->
+          <button
+            v-show="sidebarHidden"
+            class="sidebar-expand"
+            aria-label="展开文档目录"
+            @click="toggleSidebar"
+          >
+            <span aria-hidden="true">»</span>
+          </button>
+
+          <!-- Left: document tree sidebar -->
+          <aside v-show="!sidebarHidden" class="doc-sidebar" aria-label="文档目录">
+            <div class="sidebar-head">
+              <button
+                class="sidebar-toggle"
+                aria-label="收起文档目录"
+                aria-expanded="true"
+                @click="toggleSidebar"
+              >
+                <span aria-hidden="true">«</span> 收起
+              </button>
             </div>
+            <label class="sidebar-search">
+              <svg class="sidebar-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.5" stroke="currentColor" stroke-width="1.4"/>
+                <path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <input
+                ref="searchInput"
+                v-model="searchQuery"
+                type="search"
+                placeholder="搜索文档"
+                aria-label="搜索文档"
+              />
+            </label>
+            <nav class="doc-tree">
+              <div
+                v-for="group in docTree"
+                :key="group.category"
+                class="tree-group"
+                :class="{ collapsed: collapsedGroups.has(group.category) }"
+              >
+                <button
+                  class="tree-group-toggle"
+                  :aria-expanded="!collapsedGroups.has(group.category)"
+                  @click="toggleGroup(group.category)"
+                >
+                  <span class="tree-chevron" aria-hidden="true">▼</span>
+                  <span>{{ group.category }}</span>
+                  <span class="tree-count">{{ group.items.length }}</span>
+                </button>
+                <div class="tree-items">
+                  <a
+                    v-for="post in filteredTreePosts(group.items)"
+                    :key="post.slug"
+                    class="tree-item"
+                    :class="{ active: post.slug === selectedPost.slug }"
+                    :href="`#/post/${encodeURIComponent(post.slug)}`"
+                  >
+                    {{ post.title }}
+                  </a>
+                  <span v-if="!filteredTreePosts(group.items).length" class="tree-empty">
+                    无匹配文档
+                  </span>
+                </div>
+              </div>
+            </nav>
           </aside>
 
-          <!-- Right: Article content -->
-          <div class="article-view">
-            <a class="back-link" href="#/">返回列表</a>
+          <!-- Middle: article content -->
+          <div class="doc-main">
+            <div class="detail-card">
+            <nav class="breadcrumb" aria-label="面包屑">
+              <a class="crumb-home" href="#/" aria-label="回到首页">
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M2.5 6.5L8 2.5l5.5 4V13a1 1 0 0 1-1 1h-3v-4h-2v4h-3a1 1 0 0 1-1-1V6.5z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+                </svg>
+              </a>
+              <span class="crumb-sep">/</span>
+              <a href="#/" @click.prevent="selectCategory(selectedPost.category)">
+                {{ selectedPost.category }}
+              </a>
+              <span class="crumb-sep">/</span>
+              <span class="crumb-current">{{ selectedPost.title }}</span>
+            </nav>
 
-            <header class="article-header">
-              <div class="article-meta">
-                <span class="article-category">{{ selectedPost.category }}</span>
-                <time v-if="selectedPost.date">{{ selectedPost.date }}</time>
-                <span class="read-time">约 {{ selectedPost.readMinutes }} 分钟</span>
-              </div>
+            <header class="title-banner">
               <h1>{{ selectedPost.title }}</h1>
+              <div class="banner-meta">
+                <span v-if="selectedPost.date" class="meta-item">
+                  <span class="meta-label">更新时间</span>{{ selectedPost.date }}
+                </span>
+                <span class="meta-item">
+                  <span class="meta-label">阅读时长</span>约 {{ selectedPost.readMinutes }} 分钟
+                </span>
+              </div>
               <p v-if="selectedPost.description" class="article-description">
                 {{ selectedPost.description }}
               </p>
@@ -539,7 +673,31 @@ onUnmounted(() => {
             <footer class="article-footer">
               <span>✦</span> 感谢阅读，欢迎交流
             </footer>
+            </div>
           </div>
+
+          <!-- Right: on-page TOC -->
+          <aside v-if="tocHeadings.length" class="toc-sidebar" aria-label="本页内容">
+            <div class="toc-card">
+              <span class="toc-label">本页内容</span>
+              <nav class="toc-nav">
+                <a
+                  v-for="heading in tocHeadings"
+                  :key="heading.id"
+                  class="toc-item"
+                  :class="[
+                    `toc-level-${heading.level}`,
+                    { active: activeHeading === heading.id },
+                  ]"
+                  :href="`#${heading.id}`"
+                  @click.prevent="scrollToHeading(heading.id)"
+                >
+                  <span class="toc-dot"></span>
+                  <span class="toc-text">{{ heading.text }}</span>
+                </a>
+              </nav>
+            </div>
+          </aside>
         </div>
       </template>
     </main>
