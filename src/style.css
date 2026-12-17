@@ -46,7 +46,9 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
-  background: var(--canvas);
+  /* 整体背景从上到下：#EAEEF9 → #EFF1F9 → #F4F5F7 */
+  background: linear-gradient(180deg, #eaEEF9 0%, #EFF1F9 50%, #F4F5F7 100%);
+  background-attachment: fixed;
 }
 
 button, input { font: inherit; }
