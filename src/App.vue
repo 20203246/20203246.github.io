@@ -707,10 +707,15 @@ onUnmounted(() => {
     <button
       class="back-top"
       :class="{ visible: showBackTop }"
-      aria-label="回到顶部"
+      aria-label="返回顶部"
       @click="scrollToTop"
     >
-      ↑
+      <span class="back-top-icon" aria-hidden="true">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+          <path d="M8 13V3.5M8 3.5L3.5 8M8 3.5L12.5 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <span class="back-top-text">返回顶部</span>
     </button>
   </div>
 </template>
