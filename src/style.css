@@ -183,11 +183,6 @@ button { color: inherit; cursor: pointer; }
   background: linear-gradient(90deg, #2563eb, #7c3aed, #db2777, #f59e0b);
 }
 
-/* UB 模拟页占位：不做填充，直接继承 body 的全局背景 */
-.ub-page {
-  min-height: calc(100vh - var(--nav-height) - 56px);
-}
-
 /* ===================== Main Content ===================== */
 .main-content {
   min-height: 100vh;

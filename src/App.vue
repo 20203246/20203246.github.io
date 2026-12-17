@@ -4,6 +4,7 @@ import MarkdownIt from 'markdown-it'
 import hljs from 'highlight.js/lib/common'
 import hljsLlvm from 'highlight.js/lib/languages/llvm'
 import { parse as parseYaml } from 'yaml'
+import UbBoard from './components/UbBoard.vue'
 
 hljs.registerLanguage('llvm', hljsLlvm)
 
@@ -93,11 +94,18 @@ const categories = ['全部', ...new Set(posts.map((post) => post.category))]
 const selectedCategory = ref('全部')
 const searchQuery = ref('')
 const searchInput = ref(null)
-/* 兼容旧链接：#/post/xxx 自动跳成 #/xxx */
+const UB_ROUTE = 'unified-buffer'
+
+/* 兼容旧链接：#/post/xxx 自动跳成 #/xxx；#/ub 跳到新地址 */
 function readRouteHash() {
   const legacy = window.location.hash.match(/^#\/post\/([^/?#]+)/u)
   if (legacy) {
     const normalized = `#/${legacy[1]}`
+    window.history.replaceState(null, '', normalized)
+    return normalized
+  }
+  if (/^#\/ub\/?$/u.test(window.location.hash)) {
+    const normalized = `#/${UB_ROUTE}`
     window.history.replaceState(null, '', normalized)
     return normalized
   }
@@ -109,7 +117,9 @@ const currentSlug = computed(() => {
   const match = routeHash.value.match(/^#\/([^/?#]+)/u)
   return match ? decodeURIComponent(match[1]) : undefined
 })
-const isUbPage = computed(() => /^#\/ub\/?$/u.test(routeHash.value))
+const isUbPage = computed(() =>
+  routeHash.value === `#/${UB_ROUTE}` || routeHash.value === `#/${UB_ROUTE}/`
+)
 const selectedPost = computed(() => posts.find((post) => post.slug === currentSlug.value))
 const filteredPosts = computed(() => {
   const query = searchQuery.value.trim().toLocaleLowerCase()
@@ -495,7 +505,7 @@ onUnmounted(() => {
         <a
           class="nav-link ub-link"
           :class="{ active: isUbPage }"
-          href="#/ub"
+          :href="`#/${UB_ROUTE}`"
           :aria-current="isUbPage ? 'page' : undefined"
         >
           UB模拟
@@ -507,7 +517,7 @@ onUnmounted(() => {
     <main class="main-content">
       <!-- UB Simulation View (placeholder, 后续填充内容) -->
       <template v-if="isUbPage">
-        <div class="ub-page" aria-label="UB 模拟"></div>
+        <UbBoard />
       </template>
       <template v-else-if="!selectedPost">
         <div class="doc-layout list-layout">
