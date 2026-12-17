@@ -82,7 +82,7 @@ button { color: inherit; cursor: pointer; }
 .nav-left {
   display: flex;
   align-items: center;
-  gap: 28px;
+  gap: 40px;
   min-width: 0;
 }
 
@@ -90,8 +90,8 @@ button { color: inherit; cursor: pointer; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 700;
   color: var(--ink);
   letter-spacing: 0.01em;
   flex-shrink: 0;
@@ -99,7 +99,7 @@ button { color: inherit; cursor: pointer; }
 
 .nav-links {
   display: flex;
-  gap: 4px;
+  gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -108,7 +108,7 @@ button { color: inherit; cursor: pointer; }
 
 .nav-link {
   position: relative;
-  padding: 6px 12px;
+  padding: 6px 14px;
   border: 0;
   background: transparent;
   color: var(--ink-secondary);
@@ -124,15 +124,15 @@ button { color: inherit; cursor: pointer; }
 
 .nav-link.active {
   color: var(--accent);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .nav-link.active::after {
   content: '';
   position: absolute;
-  right: 12px;
+  right: 14px;
   bottom: -1px;
-  left: 12px;
+  left: 14px;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--accent);

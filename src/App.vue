@@ -429,8 +429,10 @@ const neighbors = computed(() => {
 })
 
 function focusSearch(event) {
-  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && !selectedPost.value) {
+  // 首页已无搜索框，⌘K 只在文章页聚焦侧栏搜索
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k' && selectedPost.value) {
     event.preventDefault()
+    if (sidebarHidden.value) sidebarHidden.value = false
     searchInput.value?.focus()
   }
 }
