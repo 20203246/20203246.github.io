@@ -93,9 +93,20 @@ const categories = ['全部', ...new Set(posts.map((post) => post.category))]
 const selectedCategory = ref('全部')
 const searchQuery = ref('')
 const searchInput = ref(null)
-const routeHash = ref(window.location.hash)
+/* 兼容旧链接：#/post/xxx 自动跳成 #/xxx */
+function readRouteHash() {
+  const legacy = window.location.hash.match(/^#\/post\/([^/?#]+)/u)
+  if (legacy) {
+    const normalized = `#/${legacy[1]}`
+    window.history.replaceState(null, '', normalized)
+    return normalized
+  }
+  return window.location.hash
+}
+
+const routeHash = ref(readRouteHash())
 const currentSlug = computed(() => {
-  const match = routeHash.value.match(/^#\/post\/([^/?#]+)/u)
+  const match = routeHash.value.match(/^#\/([^/?#]+)/u)
   return match ? decodeURIComponent(match[1]) : undefined
 })
 const selectedPost = computed(() => posts.find((post) => post.slug === currentSlug.value))
@@ -389,7 +400,7 @@ watch(renderedContent, () => {
 })
 
 function syncRoute() {
-  routeHash.value = window.location.hash
+  routeHash.value = readRouteHash()
 }
 
 /* 显式函数处理点击：模板内联给 ref 赋值不可靠，这里直接写 .value 并同步 URL */
@@ -501,7 +512,7 @@ onUnmounted(() => {
                   v-for="post in filteredPosts"
                   :key="post.slug"
                   class="post-item"
-                  :href="`#/post/${encodeURIComponent(post.slug)}`"
+                  :href="`#/${encodeURIComponent(post.slug)}`"
                 >
                   <h3>{{ post.title }}</h3>
                   <p>{{ post.description }}</p>
@@ -602,7 +613,7 @@ onUnmounted(() => {
                     :key="post.slug"
                     class="tree-item"
                     :class="{ active: post.slug === selectedPost.slug }"
-                    :href="`#/post/${encodeURIComponent(post.slug)}`"
+                    :href="`#/${encodeURIComponent(post.slug)}`"
                   >
                     {{ post.title }}
                   </a>
@@ -655,7 +666,7 @@ onUnmounted(() => {
               <a
                 v-if="neighbors.older"
                 class="neighbor-link neighbor-prev"
-                :href="`#/post/${encodeURIComponent(neighbors.older.slug)}`"
+                :href="`#/${encodeURIComponent(neighbors.older.slug)}`"
               >
                 <span class="neighbor-label">← 上一篇</span>
                 <span class="neighbor-title">{{ neighbors.older.title }}</span>
@@ -664,7 +675,7 @@ onUnmounted(() => {
               <a
                 v-if="neighbors.newer"
                 class="neighbor-link neighbor-next"
-                :href="`#/post/${encodeURIComponent(neighbors.newer.slug)}`"
+                :href="`#/${encodeURIComponent(neighbors.newer.slug)}`"
               >
                 <span class="neighbor-label">下一篇 →</span>
                 <span class="neighbor-title">{{ neighbors.newer.title }}</span>
