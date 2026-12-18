@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>叶</title>
+  <desc>一枚朱红色的抽象叶片，叶脉为透明镂空。</desc>
+  <defs>
+    <mask id="vein">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M 18 48 C 25 39 33 28 44 16" fill="none" stroke="#000" stroke-width="3.4" stroke-linecap="round"/>
+    </mask>
+  </defs>
+  <g fill="#C7000B">
+    <path d="M 14 51 C 11 31 24 14 52 9 C 55 37 38 54 16 55 Z" mask="url(#vein)"/>
+    <path d="M 16 55 L 11 59" fill="none" stroke="#C7000B" stroke-width="3.4" stroke-linecap="round"/>
+  </g>
+</svg>

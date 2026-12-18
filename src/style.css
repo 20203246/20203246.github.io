@@ -617,6 +617,17 @@ button { color: inherit; cursor: pointer; }
   font-size: 12px;
 }
 
+.markdown-body .code-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.markdown-body .notebook-prompt--in {
+  color: var(--info);
+}
+
 .markdown-body .code-lang {
   color: var(--muted);
   font-weight: 500;
@@ -781,6 +792,267 @@ button { color: inherit; cursor: pointer; }
 .article-footer span {
   color: var(--accent);
   font-size: 12px;
+}
+
+/* ===================== Jupyter Notebook ===================== */
+.notebook {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 18px;
+}
+
+.notebook-cell {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  border-radius: var(--radius);
+  scroll-margin-top: calc(var(--nav-height) + 24px);
+  /* 输出区限高后由自身滚动；保证聚焦的输出区也不被固定顶栏挡住 */
+  scroll-padding-top: calc(var(--nav-height) + 16px);
+}
+
+.notebook-prompt {
+  flex: 0 0 82px;
+  width: 82px;
+  padding-top: 16px;
+  color: var(--faint);
+  font: 12px/1.8 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Consolas', monospace;
+  white-space: nowrap;
+  text-align: right;
+  user-select: none;
+}
+
+.notebook-cell-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.notebook-markdown {
+  padding-top: 4px;
+}
+
+.notebook-markdown > :first-child {
+  margin-top: 0;
+}
+
+.notebook-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.notebook-markdown h1 {
+  margin-top: 0.8em;
+}
+
+.notebook-cell--code {
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.notebook-cell--code > .notebook-prompt {
+  flex: none;
+  width: auto;
+  padding: 0;
+  text-align: left;
+  color: var(--info);
+}
+
+.notebook-cell--code .code-block {
+  margin: 0;
+}
+
+.notebook-cell--raw {
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notebook-cell--raw > .notebook-prompt {
+  flex: none;
+  width: auto;
+  padding: 0;
+  text-align: left;
+}
+
+.notebook-raw,
+.notebook-output-pre {
+  margin: 0;
+  overflow-x: auto;
+  font: 13px/1.7 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Consolas', monospace;
+}
+
+.notebook-raw {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+}
+
+.notebook-outputs-wrap {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.notebook-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 2px;
+  /* 所有单元格共享的纵向限高：超出部分只在这个区域里滚动，短输出保持自然高度 */
+  max-height: 360px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+  border-radius: var(--radius-sm);
+}
+
+/* 有纵向滚动时才为右侧滚动条留出一条内边距，避免内容被滑块压住 */
+.notebook-outputs.is-scrollable {
+  padding-right: 8px;
+  scrollbar-gutter: stable;
+}
+
+.notebook-outputs:focus-visible {
+  outline: 2px solid var(--info-line);
+  outline-offset: 2px;
+}
+
+.notebook-outputs-hint {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  user-select: none;
+}
+
+.notebook-outputs-hint::before {
+  content: '↕';
+  flex-shrink: 0;
+  color: var(--info);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.notebook-outputs-wrap.is-scrollable .notebook-outputs-hint {
+  display: flex;
+}
+
+.notebook-output-row {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.notebook-output-prompt {
+  flex: 0 0 54px;
+  padding-top: 9px;
+  color: var(--faint);
+  font: 11px/1.8 'SF Mono', 'Fira Code', 'Fira Mono', 'Roboto Mono', 'Consolas', monospace;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.notebook-output-prompt:empty {
+  display: none;
+}
+
+.notebook-output-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.notebook-output-pre {
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+  color: var(--ink);
+  white-space: pre;
+}
+
+.notebook-output-pre--json {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.notebook-stream--stderr,
+.notebook-output-error {
+  background: #fff5f5;
+  color: #9b1c1c;
+}
+
+.notebook-output-html {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.notebook-output-html > :first-child {
+  margin-top: 0;
+}
+
+.notebook-output-html > :last-child {
+  margin-bottom: 0;
+}
+
+.notebook-output-markdown {
+  font-size: 14px;
+  line-height: 1.8;
+  color: var(--ink-secondary);
+}
+
+.notebook-output-svg {
+  display: inline-block;
+  max-width: 100%;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  overflow-x: auto;
+  vertical-align: top;
+}
+
+.notebook-output-svg > svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.notebook-output-image {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.notebook-output-note {
+  display: inline-block;
+  padding: 8px 12px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.notebook-error,
+.article-error {
+  padding: 12px 16px;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: #fff5f5;
+  color: #9b1c1c;
+  font-size: 14px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
 }
 
 /* ===================== Page Footer ===================== */
@@ -1435,6 +1707,29 @@ button { color: inherit; cursor: pointer; }
   .markdown-body .code-header {
     gap: 12px;
     padding: 6px 16px;
+  }
+
+  .notebook-cell {
+    gap: 8px;
+  }
+
+  .notebook-prompt {
+    flex-basis: 66px;
+    width: 66px;
+    font-size: 11px;
+  }
+
+  .notebook-cell--code {
+    padding: 10px 12px;
+  }
+
+  .notebook-outputs {
+    max-height: 300px;
+  }
+
+  .notebook-output-prompt {
+    flex-basis: 48px;
+    font-size: 10px;
   }
 
   .neighbor-nav {

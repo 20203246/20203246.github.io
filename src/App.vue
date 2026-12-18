@@ -1,16 +1,31 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import MarkdownIt from 'markdown-it'
-import hljs from 'highlight.js/lib/common'
-import hljsLlvm from 'highlight.js/lib/languages/llvm'
 import { parse as parseYaml } from 'yaml'
 import UbBoard from './components/UbBoard.vue'
-
-hljs.registerLanguage('llvm', hljsLlvm)
+import { createMarkdownEnvironment, createMarkdownRenderer, escapeHtml } from './markdown.js'
+import {
+  NotebookFormatError,
+  parseNotebook,
+  renderNotebook,
+  updateNotebookOutputOverflow,
+} from './notebook.js'
 
 const markdownFiles = import.meta.glob('/doc/**/*.md', {
   eager: true,
   query: '?raw',
+  import: 'default',
+})
+
+const notebookFiles = import.meta.glob('/doc/**/*.ipynb', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+})
+
+// 构建时注入文件创建日期；部署后的静态文件没有可靠的本地创建时间。
+const notebookMetaFiles = import.meta.glob('/doc/**/*.ipynb', {
+  eager: true,
+  query: '?notebook-meta',
   import: 'default',
 })
 
@@ -63,8 +78,8 @@ function resolveImagePath(source, documentPath) {
     : source
 }
 
-const posts = Object.entries(markdownFiles)
-  .map(([path, rawContent]) => {
+function prepareMarkdownPost(path, rawContent) {
+  try {
     const { content, data } = parseDocument(rawContent)
     const slug = path.split('/').pop().replace(/\.md$/i, '')
     const firstParagraph = content
@@ -79,15 +94,77 @@ const posts = Object.entries(markdownFiles)
     return {
       slug,
       path,
+      kind: 'markdown',
       title: data.title || slug.replace(/[-_]/gu, ' '),
       description: data.description || data.excerpt || firstParagraph || '',
       date: data.date || '',
       category: dirs.length ? dirs.join('/') : '无分类',
       tags: Array.isArray(data.tags) ? data.tags : [],
       content,
+      error: '',
       readMinutes: Math.max(1, Math.round(content.replace(/\s/gu, '').length / 400)),
     }
-  })
+  } catch {
+    const slug = path.split('/').pop().replace(/\.md$/iu, '')
+    return {
+      slug,
+      path,
+      kind: 'markdown',
+      title: slug,
+      description: '',
+      date: '',
+      category: path.split('/').slice(2, -1).join('/') || '无分类',
+      tags: [],
+      content: '',
+      error: '文章格式无法解析，请检查 frontmatter。',
+      readMinutes: 1,
+    }
+  }
+}
+
+function prepareNotebookPost(path, rawContent, createdAt = '') {
+  const slug = path.split('/').pop().replace(/\.ipynb$/iu, '')
+  const category = path.split('/').slice(2, -1).join('/') || '无分类'
+  try {
+    const notebook = parseNotebook(rawContent, path)
+    return {
+      slug,
+      path,
+      kind: 'notebook',
+      title: notebook.title,
+      description: notebook.description,
+      // 更新时间 = 文件创建日期（由 build/notebook-meta.js 注入），不是内置元数据或修改时间。
+      date: createdAt,
+      category,
+      tags: [],
+      content: rawContent,
+      notebook,
+      error: '',
+      readMinutes: notebook.readMinutes,
+    }
+  } catch (error) {
+    return {
+      slug,
+      path,
+      kind: 'notebook',
+      title: slug,
+      description: '',
+      date: createdAt,
+      category,
+      tags: [],
+      content: rawContent,
+      error: error instanceof NotebookFormatError ? error.message : 'Notebook 无法解析，请检查文件内容。',
+      readMinutes: 1,
+    }
+  }
+}
+
+const posts = [
+  ...Object.entries(markdownFiles).map(([path, rawContent]) => prepareMarkdownPost(path, rawContent)),
+  ...Object.entries(notebookFiles).map(([path, rawContent]) =>
+    prepareNotebookPost(path, rawContent, notebookMetaFiles[path]?.createdAt || '')
+  ),
+]
   .sort((first, second) => String(second.date).localeCompare(String(first.date)))
 
 const categories = ['全部', ...new Set(posts.map((post) => post.category))]
@@ -138,38 +215,7 @@ const filteredPosts = computed(() => {
   })
 })
 
-const markdown = new MarkdownIt({
-  html: false,
-  linkify: true,
-  typographer: true,
-})
-
-/* 代码块高亮 + 复制按钮 */
-function escapeHtml(str) {
-  return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-}
-
-markdown.renderer.rules.fence = (tokens, index) => {
-  const token = tokens[index]
-  const code = token.content
-  const lang = token.info.trim().split(/\s+/)[0] || ''
-  let highlighted = ''
-  let langClass = ''
-
-  if (lang && hljs.getLanguage(lang)) {
-    try {
-      highlighted = hljs.highlight(code, { language: lang }).value
-      langClass = ` lang-${lang}`
-    } catch {
-      highlighted = escapeHtml(code)
-    }
-  } else {
-    highlighted = escapeHtml(code)
-  }
-
-  const langLabel = lang ? `<span class="code-lang">${escapeHtml(lang)}</span>` : ''
-  return `<div class="code-block"><div class="code-header">${langLabel}<button class="copy-btn" data-code="${escapeHtml(code)}" aria-label="复制代码">复制</button></div><pre><code class="hljs${langClass}">${highlighted}</code></pre></div>`
-}
+const markdown = createMarkdownRenderer()
 
 /* 复制按钮 + 标题锚点事件绑定 */
 function setupCopyButtons() {
@@ -212,27 +258,43 @@ function setupCopyButtons() {
   })
 }
 
-const defaultImageRenderer = markdown.renderer.rules.image
-markdown.renderer.rules.image = (tokens, index, options, environment, renderer) => {
-  const token = tokens[index]
-  token.attrSet('src', resolveImagePath(token.attrGet('src'), environment.documentPath))
-  token.attrSet('loading', 'lazy')
-  token.attrSet('decoding', 'async')
+/* 只在输出内容实际超出限高时显示滚动提示；字体加载、图片解码或窗口变化后重新判断 */
+let outputResizeObserver = null
+let outputOverflowFrame = 0
 
-  return defaultImageRenderer(tokens, index, options, environment, renderer)
+function refreshNotebookOutputOverflow() {
+  const article = articleEl.value
+  if (!article) return
+  article.querySelectorAll('.notebook-outputs').forEach((region) => {
+    updateNotebookOutputOverflow(region)
+  })
 }
 
-const defaultLinkRenderer = markdown.renderer.rules.link_open
-markdown.renderer.rules.link_open = (tokens, index, options, environment, renderer) => {
-  const token = tokens[index]
-  const href = token.attrGet('href') || ''
+function scheduleNotebookOutputOverflow() {
+  cancelAnimationFrame(outputOverflowFrame)
+  outputOverflowFrame = requestAnimationFrame(refreshNotebookOutputOverflow)
+}
 
-  if (/^https?:\/\//iu.test(href)) {
-    token.attrSet('target', '_blank')
-    token.attrSet('rel', 'noopener noreferrer')
-  }
+function setupNotebookOutputOverflow() {
+  outputResizeObserver?.disconnect()
+  outputResizeObserver = null
+  refreshNotebookOutputOverflow()
 
-  return defaultLinkRenderer(tokens, index, options, environment, renderer)
+  const article = articleEl.value
+  if (!article || !selectedPost.value?.notebook) return
+  const regions = article.querySelectorAll('.notebook-outputs')
+  if (regions.length === 0) return
+
+  // 没有 ResizeObserver 的旧浏览器保留初始检测结果，仍可正常滚动。
+  if (typeof ResizeObserver === 'undefined') return
+  outputResizeObserver = new ResizeObserver(scheduleNotebookOutputOverflow)
+  article.querySelectorAll('.notebook-outputs-wrap').forEach((wrap) => {
+    outputResizeObserver.observe(wrap)
+    const region = wrap.querySelector('.notebook-outputs')
+    region?.querySelectorAll('img').forEach((img) => {
+      if (!img.complete) img.addEventListener('load', scheduleNotebookOutputOverflow, { once: true })
+    })
+  })
 }
 
 /* ===== 左侧文档树：按分类分组 ===== */
@@ -279,73 +341,39 @@ function categorySegments(category) {
   return category === '无分类' ? [] : category.split('/')
 }
 
-/* ===== TOC generation: inject heading ids during render ===== */
+/* ===== 右侧本页目录：渲染时写入当前文章的标题列表 ===== */
 const tocHeadings = ref([])
 const activeHeading = ref('')
 const articleEl = ref(null)
 let headingObserver = null
 
-function slugifyHeading(text) {
-  const base = text
-    .trim()
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\s-]/gu, '')
-    .replace(/\s+/g, '-')
-  return base || 'heading'
-}
-
-// heading_open doesn't exist in markdown-it rules by default,
-// so we register a custom renderer that handles it fully.
-let _tocHeadings = []
-let _headingIndex = new Map()
-
-markdown.renderer.rules.heading_open = (tokens, index) => {
-  const token = tokens[index]
-  const level = Number(token.tag.slice(1))
-  const inlineToken = tokens[index + 1]
-  const text = inlineToken?.content || ''
-  let id = slugifyHeading(text)
-
-  const count = _headingIndex.get(id) || 0
-  _headingIndex.set(id, count + 1)
-  if (count > 0) id = `${id}-${count}`
-
-  token.attrSet('id', id)
-
-  if (level >= 1 && level <= 3) {
-    _tocHeadings.push({ id, text, level })
-  }
-
-  // Generate heading HTML manually (no default renderer to delegate to)
-  // 锚点不用 href="#id"：当前路由是 hash 路由，纯页内锚点会被当成路由跳转，改用 JS 滚动
-  const tag = token.tag
-  const attrs = token.attrs ? ' ' + token.attrs.map(([k, v]) => `${k}="${v}"`).join(' ') : ''
-  const anchor = `<a class="header-anchor" data-heading-id="${id}" aria-label="跳转到此标题">#</a>`
-  return `<${tag}${attrs}>${anchor}`
-}
-
-/* 表格包裹圆角外框，贴合 Ascend 文档表格样式 */
-
-const defaultTableOpen = markdown.renderer.rules.table_open
-markdown.renderer.rules.table_open = (tokens, index, options, environment, renderer) =>
-  `<div class="table-wrap">${defaultTableOpen(tokens, index, options, environment, renderer)}`
-
-const defaultTableClose = markdown.renderer.rules.table_close
-markdown.renderer.rules.table_close = (tokens, index, options, environment, renderer) =>
-  `${defaultTableClose(tokens, index, options, environment, renderer)}</div>`
-
 const renderedContent = computed(() => {
   if (!selectedPost.value) return ''
 
-  _tocHeadings = []
-  _headingIndex = new Map()
+  const post = selectedPost.value
+  if (post.error) {
+    tocHeadings.value = []
+    activeHeading.value = ''
+    return `<div class="article-error" role="alert">${escapeHtml(post.error)}</div>`
+  }
 
-  const html = markdown.render(selectedPost.value.content, {
-    documentPath: selectedPost.value.path,
+  if (post.kind === 'notebook') {
+    const { html, tocHeadings: headings } = renderNotebook(post.notebook, {
+      document: document,
+      resolveImage: resolveImagePath,
+    })
+    tocHeadings.value = headings
+    activeHeading.value = headings[0]?.id || ''
+    return html
+  }
+
+  const environment = createMarkdownEnvironment({
+    documentPath: post.path,
+    resolveImage: resolveImagePath,
   })
-
-  tocHeadings.value = _tocHeadings
-  activeHeading.value = _tocHeadings[0]?.id || ''
+  const html = markdown.render(post.content, environment)
+  tocHeadings.value = environment.tocHeadings
+  activeHeading.value = environment.tocHeadings[0]?.id || ''
 
   return html
 })
@@ -374,6 +402,7 @@ function setupHeadingObserver() {
     )
 
     elements.forEach((el) => headingObserver.observe(el))
+    if (elements[0]) activeHeading.value = elements[0].id
   })
 }
 
@@ -388,15 +417,18 @@ function scrollToHeading(id) {
 
 watch(selectedPost, () => {
   if (selectedPost.value) {
-    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons(); setupNotebookOutputOverflow() })
   } else {
     headingObserver?.disconnect()
+    outputResizeObserver?.disconnect()
+    outputResizeObserver = null
+    cancelAnimationFrame(outputOverflowFrame)
   }
 })
 
 watch(renderedContent, () => {
   if (selectedPost.value) {
-    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons(); setupNotebookOutputOverflow() })
   }
 })
 
@@ -455,7 +487,7 @@ onMounted(() => {
   window.addEventListener('scroll', onScroll, { passive: true })
   onScroll()
   if (selectedPost.value) {
-    nextTick(() => { setupHeadingObserver(); setupCopyButtons() })
+    nextTick(() => { setupHeadingObserver(); setupCopyButtons(); setupNotebookOutputOverflow() })
   }
 })
 
@@ -464,6 +496,9 @@ onUnmounted(() => {
   window.removeEventListener('keydown', focusSearch)
   window.removeEventListener('scroll', onScroll)
   headingObserver?.disconnect()
+  outputResizeObserver?.disconnect()
+  outputResizeObserver = null
+  cancelAnimationFrame(outputOverflowFrame)
 })
 </script>
 

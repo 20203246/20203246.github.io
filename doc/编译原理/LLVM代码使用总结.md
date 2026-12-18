@@ -141,3 +141,16 @@ llvm-project/build/bin/opt -load-pass-plugin=./InstCount.so -passes='inst-count'
 -load-pass-plugin=...  加载自定义的 .so 插件文件
 -passes=...             指定要运行的 pass，多个以逗号分隔
 ```
+
+## 混合流水线
+
+`opt -load-pass-plugin=./build/InstCount.so -passes='remove-unused-decls,inst-count' ...`
+
+其中remove-unused-decls是 Module 级，inst-count是 function 级别，于是整个-passes字符串被当做模块流水线被解析，会报错unknown module pass 'inst-count'
+
+修改代码如下，加一个 function 适配器
+
+`opt -load-pass-plugin=./build/InstCount.so -passes='remove-unused-decls,function(inst-count),remove-unused-decls' ...`
+
+### function适配器
+
