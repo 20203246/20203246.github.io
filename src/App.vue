@@ -171,11 +171,20 @@ markdown.renderer.rules.fence = (tokens, index) => {
   return `<div class="code-block"><div class="code-header">${langLabel}<button class="copy-btn" data-code="${escapeHtml(code)}" aria-label="复制代码">复制</button></div><pre><code class="hljs${langClass}">${highlighted}</code></pre></div>`
 }
 
-/* 复制按钮事件委托 */
+/* 复制按钮 + 标题锚点事件绑定 */
 function setupCopyButtons() {
   nextTick(() => {
     const article = articleEl.value
     if (!article) return
+
+    // 标题锚点：JS 滚动到对应标题，不改动路由 hash
+    article.querySelectorAll('.header-anchor').forEach((anchor) => {
+      anchor.onclick = (event) => {
+        event.preventDefault()
+        const id = anchor.getAttribute('data-heading-id')
+        if (id) scrollToHeading(id)
+      }
+    })
 
     article.querySelectorAll('.copy-btn').forEach((btn) => {
       btn.onclick = async () => {
@@ -290,26 +299,6 @@ function slugifyHeading(text) {
 let _tocHeadings = []
 let _headingIndex = new Map()
 
-/* 预处理：只移除正文里第一个一级标题（与 title-banner 重复）。
-   其余一级标题是正文小节标题，正常渲染并进入右侧目录。 */
-markdown.core.ruler.push('remove-first-h1', (state) => {
-  const tokens = state.tokens
-  const output = []
-  let removedFirstH1 = false
-
-  for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i]
-    if (!removedFirstH1 && token.type === 'heading_open' && token.tag === 'h1') {
-      removedFirstH1 = true
-      i += 2
-      continue
-    }
-    output.push(token)
-  }
-
-  state.tokens = output
-})
-
 markdown.renderer.rules.heading_open = (tokens, index) => {
   const token = tokens[index]
   const level = Number(token.tag.slice(1))
@@ -328,9 +317,10 @@ markdown.renderer.rules.heading_open = (tokens, index) => {
   }
 
   // Generate heading HTML manually (no default renderer to delegate to)
+  // 锚点不用 href="#id"：当前路由是 hash 路由，纯页内锚点会被当成路由跳转，改用 JS 滚动
   const tag = token.tag
   const attrs = token.attrs ? ' ' + token.attrs.map(([k, v]) => `${k}="${v}"`).join(' ') : ''
-  const anchor = `<a class="header-anchor" href="#${id}" aria-label="跳转到此标题">#</a>`
+  const anchor = `<a class="header-anchor" data-heading-id="${id}" aria-label="跳转到此标题">#</a>`
   return `<${tag}${attrs}>${anchor}`
 }
 
@@ -726,8 +716,10 @@ onUnmounted(() => {
                     `toc-level-${heading.level}`,
                     { active: activeHeading === heading.id },
                   ]"
-                  :href="`#${heading.id}`"
+                  role="link"
+                  tabindex="0"
                   @click.prevent="scrollToHeading(heading.id)"
+                  @keydown.enter.prevent="scrollToHeading(heading.id)"
                 >
                   <span class="toc-dot"></span>
                   <span class="toc-text">{{ heading.text }}</span>

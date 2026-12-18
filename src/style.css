@@ -490,7 +490,7 @@ button { color: inherit; cursor: pointer; }
   scroll-margin-top: calc(var(--nav-height) + 16px);
 }
 
-.markdown-body h1 { font-size: 1.5em; }
+.markdown-body h1 { font-size: 1.35em; margin-top: 1.2em; }
 .markdown-body h2 {
   font-size: 1.25em;
   padding-bottom: 10px;
